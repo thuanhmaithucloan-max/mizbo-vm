@@ -1,0 +1,46 @@
+name: vm
+run-name: vm-${{ inputs.job }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "ma phien"
+        required: true
+      os:
+        description: "ubuntu | kali | debian | windows"
+        required: true
+        default: "ubuntu"
+      mode:
+        description: "terminal | desktop | command"
+        required: true
+        default: "terminal"
+      minutes:
+        description: "thoi gian song (phut)"
+        required: true
+        default: "30"
+      callback:
+        description: "url nhan ket qua"
+        required: true
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  vm:
+    runs-on: ${{ inputs.os == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 140
+    env:
+      JOB: ${{ inputs.job }}
+      VM_OS: ${{ inputs.os }}
+      MODE: ${{ inputs.mode }}
+      MINUTES: ${{ inputs.minutes }}
+      CALLBACK: ${{ inputs.callback }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: linux
+        if: inputs.os != 'windows'
+        shell: bash
+        run: bash vm/linux.sh
+      - name: windows
+        if: inputs.os == 'windows'
+        shell: pwsh
+        run: ./vm/windows.ps1
