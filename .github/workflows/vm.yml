@@ -1,46 +1,24 @@
-name: vm
+name: VM
 run-name: vm-${{ inputs.job }}
 on:
   workflow_dispatch:
     inputs:
-      job:
-        description: "ma phien"
-        required: true
-      os:
-        description: "ubuntu | kali | debian | windows"
-        required: true
-        default: "ubuntu"
-      mode:
-        description: "terminal | desktop | command"
-        required: true
-        default: "terminal"
-      minutes:
-        description: "thoi gian song (phut)"
-        required: true
-        default: "30"
-      callback:
-        description: "url nhan ket qua"
-        required: true
+      job: { required: true, type: string }
+      callback: { required: true, type: string }
 permissions:
-  contents: read
   id-token: write
+  contents: read
 jobs:
   vm:
-    runs-on: ${{ inputs.os == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
-    timeout-minutes: 140
-    env:
-      JOB: ${{ inputs.job }}
-      VM_OS: ${{ inputs.os }}
-      MODE: ${{ inputs.mode }}
-      MINUTES: ${{ inputs.minutes }}
-      CALLBACK: ${{ inputs.callback }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
-      - name: linux
-        if: inputs.os != 'windows'
-        shell: bash
-        run: bash vm/linux.sh
-      - name: windows
-        if: inputs.os == 'windows'
-        shell: pwsh
-        run: ./vm/windows.ps1
+        with: { persist-credentials: false }
+      - name: Root agent
+        env:
+          JOB: ${{ inputs.job }}
+          CALLBACK: ${{ inputs.callback }}
+        run: |
+          echo 'APT::Get::Assume-Yes "true";' | sudo tee /etc/apt/apt.conf.d/90yes >/dev/null
+          sudo --preserve-env=JOB,CALLBACK,ACTIONS_ID_TOKEN_REQUEST_URL,ACTIONS_ID_TOKEN_REQUEST_TOKEN python3 -u vm/agent.py
