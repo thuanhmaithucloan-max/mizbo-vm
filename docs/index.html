@@ -1,0 +1,44 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VM</title>
+<style>:root{color-scheme:light dark}body{font:15px system-ui;max-width:760px;margin:24px auto;padding:0 12px}input,button{font:inherit;padding:8px}#cmd{width:100%;box-sizing:border-box;font-family:monospace}pre{white-space:pre-wrap;word-break:break-all;border:1px solid #8886;padding:10px;min-height:200px}</style>
+<div id="lock"><input id="pw" type="password" placeholder="Mật khẩu"> <button id="open">Mở</button></div>
+<div id="app" hidden>
+<p><input id="min" type="number" value="10" min="1" max="350" style="width:80px"> phút <button data-a="start">Bật VM</button> <button data-a="extend">Đặt lại giờ</button> <button data-a="stop">Tắt VM</button> <button data-a="status">Trạng thái</button> <button id="kill">Dừng lệnh</button></p>
+<input id="cmd" placeholder="Nhập lệnh rồi Enter (chạy bằng root)">
+<pre id="out"></pre></div>
+<script>
+var BLOB={"salt":"pZJSlcfvH6hMQyvkdcbleA==","iv":"biHKP3yiufhfdMwI","ct":"dBodXGmn2RiVb7ZEgcAhfg0LqzwmnCXrPskQ8aHFWqwS81h5Kg493Xk3uS5udNcXJ1yjEN2BmyZMyZpSrNZ8ZukWHTrEN0lQ6w3qthBev133IIFlYxYJD+9AJR19vUe62NqVCmpdtOonbHRJGXvMga2XbvWk1gDMRAIY1gloGnIQNjbRxfJIVNa/HivtHUk=","iter":600000},conf,last='';
+function $(i){return document.getElementById(i)}
+function un(s){return Uint8Array.from(atob(s),function(c){return c.charCodeAt(0)})}
+async function unlock(){
+  try{
+    var base=await crypto.subtle.importKey('raw',new TextEncoder().encode($('pw').value),'PBKDF2',false,['deriveKey']);
+    var k=await crypto.subtle.deriveKey({name:'PBKDF2',salt:un(BLOB.salt),iterations:BLOB.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+    conf=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un(BLOB.iv)},k,un(BLOB.ct))));
+    $('lock').hidden=true;$('app').hidden=false;$('pw').value='';
+  }catch(e){alert('Sai mật khẩu')}
+}
+async function api(body){
+  var r=await fetch(conf.api,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+conf.key},body:JSON.stringify(body)});
+  return r.json();
+}
+function show(t){$('out').textContent=t;$('out').scrollIntoView(false)}
+async function run(){
+  var cmd=$('cmd').value.trim();if(!cmd)return;$('cmd').value='';show('$ '+cmd+'\nđang gửi...');
+  try{
+    var r=await api({action:'exec',cmd:cmd,minutes:+$('min').value});
+    if(!r.id)return show(r.output);
+    var id=last=r.id;
+    while(id===last){
+      r=await api({action:'get',id:id});
+      show('$ '+cmd+'\n'+r.output);
+      if(r.done!==false)break;
+      await new Promise(function(f){setTimeout(f,1500)});
+    }
+  }catch(e){show('Lỗi kết nối: '+e.message)}
+}
+$('open').onclick=unlock;
+$('pw').onkeydown=function(e){if(e.key==='Enter')unlock()};
+$('cmd').onkeydown=function(e){if(e.key==='Enter')run()};
+$('kill').onclick=async function(){show((await api({action:'kill',id:last})).output)};
+document.querySelectorAll('[data-a]').forEach(function(b){b.onclick=async function(){show('...');try{show((await api({action:b.dataset.a,minutes:+$('min').value})).output)}catch(e){show('Lỗi kết nối: '+e.message)}}});
+</script></html>
